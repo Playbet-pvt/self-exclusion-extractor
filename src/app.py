@@ -13,26 +13,125 @@ from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from openpyxl.utils import get_column_letter
 
 st._config.set_option("server.maxUploadSize", 2000)
-st.set_page_config(page_title="Registry Tracker", layout="wide")
+# Playbet colours as the app theme (dark background, Playbet red)
+for _key, _value in {
+    "theme.base": "dark",
+    "theme.primaryColor": "#e53535",
+    "theme.backgroundColor": "#080d1a",
+    "theme.secondaryBackgroundColor": "#151d30",
+    "theme.textColor": "#ffffff",
+}.items():
+    st._config.set_option(_key, _value)
+st.set_page_config(page_title="Playbet | Self-Exclusion Extractor", layout="wide")
 
-# --- PASSWORD GATE (read from Space secret, NOT hardcoded) ---
-# Set APP_PASSWORD under Settings -> Variables and secrets on the Space.
-st.sidebar.title("🔒 Security Access")
-password_input = st.sidebar.text_input("Enter Team Access Password:", type="password")
+# ----------------------------------------------------------------------
+# Playbet look (matches the playbet.net website colours and font)
+# ----------------------------------------------------------------------
+_PBX_CSS = """
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap">
+<style>
+:root {
+--pbx-bg: #080d1a; --pbx-surface: #0f1525; --pbx-surface2: #151d30;
+--pbx-border: rgba(255,255,255,0.08); --pbx-red: #e53535; --pbx-muted: rgba(255,255,255,0.55);
+}
+html, body, .stApp, [data-testid="stAppViewContainer"], [data-testid="stHeader"] {
+background: var(--pbx-bg) !important; color: #fff !important;
+}
+.stApp, .stApp p, .stApp label, .stApp input, .stApp button, .stApp h1, .stApp h2, .stApp h3 {
+font-family: 'Poppins', -apple-system, BlinkMacSystemFont, sans-serif !important;
+}
+[data-testid="stSidebar"], [data-testid="collapsedControl"] { display: none !important; }
+.block-container { max-width: 1100px; padding-top: 2.5rem; }
+.pbx-head { margin-bottom: 26px; }
+.pbx-brand { font-size: 13px; font-weight: 800; letter-spacing: 0.28em; color: var(--pbx-red); }
+.pbx-eyebrow { display: flex; align-items: center; gap: 12px; margin-top: 18px;
+font-size: 12px; font-weight: 700; letter-spacing: 0.22em; color: var(--pbx-red); }
+.pbx-eyebrow::before { content: ''; width: 34px; height: 2px; background: var(--pbx-red); }
+.pbx-title { font-size: 34px; font-weight: 800; line-height: 1.15; color: var(--pbx-red); margin: 6px 0 8px; }
+.pbx-title span { color: #fff; }
+.pbx-sub { font-size: 14px; color: var(--pbx-muted); }
+.pbx-card { background: var(--pbx-surface2); border: 1px solid var(--pbx-border);
+border-radius: 12px; padding: 22px 24px; margin-bottom: 18px; }
+.stApp .pbx-card h3 { padding:0 !important; font-size: 16px; font-weight: 700; color: #fff; margin: 0 0 4px; }
+.stApp .pbx-card p { font-size: 13px; color: var(--pbx-muted); margin: 0; }
+.pbx-stats { display: flex; gap: 12px; flex-wrap: wrap; margin: 6px 0 18px; }
+.pbx-stat { flex: 1 1 160px; background: var(--pbx-surface2); border: 1px solid var(--pbx-border);
+border-radius: 10px; padding: 14px 16px; }
+.pbx-stat b { display: block; font-size: 26px; font-weight: 800; color: #fff; line-height: 1.1; }
+.pbx-stat span { font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--pbx-muted); }
+.pbx-stat.is-red b { color: var(--pbx-red); }
+[data-testid="stWidgetLabel"] p { color: #fff !important; }
+.stTextInput [data-baseweb="input"], .stTextInput [data-baseweb="input"] div, .stTextInput button { background: var(--pbx-surface) !important; color: #fff !important; }
+.stTextInput input { background: var(--pbx-surface) !important; color: #fff !important;
+border: 1px solid var(--pbx-border) !important; border-radius: 8px !important; }
+[data-testid="stFileUploaderDropzone"], [data-testid="stFileUploader"] section {
+background: var(--pbx-surface) !important; border: 1.5px dashed rgba(229,53,53,0.55) !important; border-radius: 10px !important;
+}
+[data-testid="stFileUploaderDropzoneInstructions"] * { color: var(--pbx-muted) !important; }
+.stButton > button, .stDownloadButton > button, .stFormSubmitButton > button {
+background: var(--pbx-red) !important; color: #fff !important; border: 1px solid var(--pbx-red) !important;
+border-radius: 8px !important; font-weight: 700 !important; letter-spacing: 0.04em; padding: 0.55rem 1.4rem !important;
+}
+.stButton > button:hover, .stDownloadButton > button:hover, .stFormSubmitButton > button:hover {
+background: #c62a2a !important; border-color: #c62a2a !important;
+}
+.stButton > button p, .stDownloadButton > button p, .stFormSubmitButton > button p { color: #fff !important; }
+[data-testid="stProgress"] > div > div > div > div { background-color: var(--pbx-red) !important; }
+[data-testid="stDataFrame"] { border: 1px solid var(--pbx-border); border-radius: 10px; overflow: hidden; }
+[data-testid="stForm"] { background: var(--pbx-surface2); border: 1px solid var(--pbx-border) !important; border-radius: 12px; padding: 24px; }
+</style>
+"""
+# Blank lines are removed so Streamlit treats this as raw HTML, not text.
+st.markdown(_PBX_CSS, unsafe_allow_html=True)
+
+
+def _html(markup):
+    st.markdown("".join(line.strip() for line in markup.splitlines()), unsafe_allow_html=True)
+
+
+def page_header(subtitle):
+    _html(
+        f"""
+        <div class="pbx-head">
+          <div class="pbx-brand">PLAYBET</div>
+          <div class="pbx-eyebrow">COMPLIANCE TOOL</div>
+          <div class="pbx-title"><span>Self-Exclusion</span> Extractor</div>
+          <div class="pbx-sub">{subtitle}</div>
+        </div>
+        """
+    )
+
+
+# --- PASSWORD GATE (read from the APP_PASSWORD secret, NOT hardcoded) ---
 APP_PASSWORD = os.environ.get("APP_PASSWORD", "")
 
 if not APP_PASSWORD:
-    st.error("APP_PASSWORD secret is not set on this Space. Add it under Settings → Variables and secrets.")
+    page_header("Gauteng Gambling Board self-exclusion and revocation circulars")
+    st.error("The APP_PASSWORD secret is not set. Add it to the app's secrets / environment variables.")
     st.stop()
 
-if password_input != APP_PASSWORD:
-    st.title("🎯 Precision Self-Exclusion Folder Extractor")
-    st.warning("🔒 This system is restricted. Enter the correct authorization password in the sidebar to unlock the pipeline.")
+if not st.session_state.get("pbx_unlocked"):
+    page_header("Gauteng Gambling Board self-exclusion and revocation circulars")
+    left, centre, right = st.columns([1, 1.4, 1])
+    with centre:
+        with st.form("pbx_login"):
+            st.markdown(
+                "<div class='pbx-card' style='background:none;border:none;padding:0;margin-bottom:10px'>"
+                "<h3>🔒 Restricted access</h3>"
+                "<p>Enter the team access password to continue.</p></div>",
+                unsafe_allow_html=True,
+            )
+            password_input = st.text_input("Team access password", type="password")
+            submitted = st.form_submit_button("Unlock", use_container_width=True)
+        if submitted:
+            if password_input == APP_PASSWORD:
+                st.session_state["pbx_unlocked"] = True
+                st.rerun()
+            else:
+                st.error("Incorrect password. Please try again.")
     st.stop()
 
-st.title("🎯 Precision Self-Exclusion Folder Extractor")
-st.success("🔓 Access Granted.")
-st.write("Drop a single `.zip` of the compliance folder. Handles both Self-Exclusion and Revocation circulars.")
+page_header("Upload one .zip of the compliance folder. Handles both self-exclusion and revocation circulars.")
 
 
 @st.cache_resource
@@ -336,28 +435,33 @@ def create_excel_download(dataframe):
 # ----------------------------------------------------------------------
 # UI
 # ----------------------------------------------------------------------
-uploaded_zip = st.file_uploader("Drop your zipped compliance folder (.zip):", type=["zip"])
+st.markdown(
+    "<div class='pbx-card'><h3>1. Upload the compliance folder</h3>"
+    "<p>Zip the folder of PDF circulars and drop the single .zip file below.</p></div>",
+    unsafe_allow_html=True,
+)
+uploaded_zip = st.file_uploader("Compliance folder (.zip)", type=["zip"])
 
-if uploaded_zip and st.button("🚀 Unpack & Run Extraction Pipeline"):
+if uploaded_zip and st.button("Run extraction"):
     records = []
     try:
         with zipfile.ZipFile(uploaded_zip) as z:
             pdfs = [f for f in z.namelist()
                     if f.lower().endswith(".pdf") and not f.startswith("__MACOSX/")]
             if not pdfs:
-                st.warning("No PDF files found inside the zip.")
+                st.warning("No PDF files were found inside the zip.")
             else:
                 bar = st.progress(0)
                 status = st.empty()
                 for i, info in enumerate(pdfs):
                     name = os.path.basename(info)
-                    status.text(f"⏳ [{i+1}/{len(pdfs)}] {name}")
+                    status.text(f"Reading {i+1} of {len(pdfs)}: {name}")
                     with z.open(info) as f:
                         records.append(extract_record(f.read(), name))
                     bar.progress((i + 1) / len(pdfs))
-                status.text("🎉 Done.")
+                status.text(f"Done: {len(pdfs)} file(s) read.")
     except Exception as e:
-        st.error(f"Error reading zip: {e}")
+        st.error(f"The zip could not be read: {e}")
 
     if records:
         df = pd.DataFrame(records)
@@ -365,19 +469,33 @@ if uploaded_zip and st.button("🚀 Unpack & Run Extraction Pipeline"):
         n_second = (df["Second Name"] == "Yes").sum()
         n_rev = (df["Document Type"] == "REVOCATION").sum()
 
-        st.subheader("📋 Processed Registry Data")
+        st.markdown(
+            "<div class='pbx-card' style='margin-top:18px'><h3>2. Check the results</h3>"
+            "<p>Review the extracted details below, then download the Excel file.</p></div>",
+            unsafe_allow_html=True,
+        )
+        _html(
+            f"""
+            <div class="pbx-stats">
+              <div class="pbx-stat"><b>{len(df)}</b><span>Applicants</span></div>
+              <div class="pbx-stat{' is-red' if n_flagged else ''}"><b>{n_flagged}</b><span>Flagged IDs</span></div>
+              <div class="pbx-stat"><b>{n_rev}</b><span>Revocations</span></div>
+              <div class="pbx-stat"><b>{n_second}</b><span>Second name found</span></div>
+            </div>
+            """
+        )
         st.dataframe(
             df[["Name & Surname", "Name", "Surname", "Identity Number", "Second Name"]],
             use_container_width=True,
         )
         if n_flagged:
-            st.warning(f"⚠️ {n_flagged} row(s) flagged — highlighted red in the Excel. Includes any failed-checksum IDs and all revocations. Check these against the source before submitting.")
+            st.warning(f"{n_flagged} row(s) flagged and highlighted red in the Excel file: the ID number is missing, not 13 digits, fails the checksum or has an invalid date of birth. Check these against the source PDFs before submitting.")
         if n_rev:
-            st.info(f"ℹ️ {n_rev} revocation(s) detected — these need a manual compliance decision; the tool only extracts the details, it does not approve upliftment.")
-        st.caption(f"Second name detected for {n_second} of {len(df)} applicant(s). Blank means none found or handwriting unreadable — not a confirmed 'no'.")
+            st.info(f"{n_rev} revocation(s) found. These need a manual compliance decision: the tool only extracts the details, it does not approve upliftment.")
+        st.caption(f"Second name found for {n_second} of {len(df)} applicant(s). \"Failed to read\" means no name line could be read (for example unreadable handwriting); it is not a confirmed \"No\".")
 
         st.download_button(
-            "📥 Download Excel",
+            "Download Excel",
             data=create_excel_download(df),
             file_name="Verified_Registry.xlsx",
             mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
